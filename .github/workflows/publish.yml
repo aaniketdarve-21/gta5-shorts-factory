@@ -1,0 +1,50 @@
+name: Publish Short
+
+on:
+  schedule:
+    # 12:34 IST and 19:34 IST. GitHub's scheduler is not minute-precise;
+    # delays of 10-30 minutes at busy times are normal, not a fault.
+    - cron: "4 7 * * *"
+    - cron: "4 14 * * *"
+  workflow_dispatch:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  publish:
+    if: github.event_name != 'issue_comment' || contains(github.event.comment.body, '/short')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: Install Python packages
+        run: pip install --quiet edge-tts google-auth google-api-python-client
+
+      - name: Build and publish the Short
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python scripts/make_short.py
+
+      - name: Keep the rendered file for download
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short
+          path: work/short.mp4
+          if-no-files-found: ignore

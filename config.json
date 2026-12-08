@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "privacy": "private",
+  "privacy": "public",
   "model": "claude-haiku-5-5",
   "video": {
     "segments": 5,

@@ -1,0 +1,31 @@
+name: Set privacy on existing videos
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_ids:
+        description: "Comma separated YouTube video IDs"
+        required: true
+      privacy:
+        description: "public, unlisted or private"
+        required: true
+        default: "public"
+
+jobs:
+  set-privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --quiet google-auth google-api-python-client
+      - name: Apply privacy
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          VIDEO_IDS: ${{ inputs.video_ids }}
+          PRIVACY: ${{ inputs.privacy }}
+        run: python scripts/set_privacy.py

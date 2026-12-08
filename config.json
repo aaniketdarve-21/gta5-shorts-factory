@@ -2,24 +2,24 @@
   "enabled": true,
   "privacy": "private",
   "model": "claude-haiku-5-5",
-
   "video": {
     "segments": 5,
     "blur_strength": 40
   },
-
   "voice": {
-    "name": "en-US-AndrewNeural",
-    "rate": "+8%"
+    "model_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx",
+    "config_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx.json",
+    "fallback_model_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+    "fallback_config_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+    "length_scale": 0.95,
+    "sentence_gap": 0.18
   },
-
   "captions": {
     "words_per_group": 3,
     "font_size": 86,
     "margin_v": 300,
     "uppercase": true
   },
-
   "footage": [
     {
       "file": "clip01.mp4",
@@ -28,46 +28,85 @@
       "source_url": "https://youtu.be/8F2ZvtkVUcs"
     }
   ],
-
   "scripts": [
     {
       "title": "Los Santos is a real place",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "Los Santos isn't a made up city. Rockstar sent teams to Los Angeles with cameras and came back with hundreds of thousands of photographs and hours of video. Street layouts, storefronts, even the way light hits the hills at sunset. The Vinewood sign, the observatory, the canals out in Vespucci. They all have real counterparts you could stand in front of today. That is why driving through Los Santos feels familiar even if you have never set foot in California. You are basically touring a video game version of a real city."
     },
     {
       "title": "Three characters, three separate lives",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "Grand Theft Auto Five was the first game in the series to let you switch between three playable characters in the middle of a mission. Michael, Franklin and Trevor each have their own house, their own vehicles, and their own life running in the background while you are not watching. Switch away from Trevor, come back an hour later, and you might find him passed out in a field with absolutely no explanation. Most games fake that kind of thing. This one actually simulates it."
     },
     {
       "title": "The stock market trick almost everyone misses",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "There is a way to make billions in GTA Five and almost everyone misses it. The Lester assassination missions move the in game stock market directly. Before you finish each one, put every dollar all three characters have into the rival company's stock. When the target goes down, that stock spikes. Do this across all five assassinations and you end the story absurdly rich. The catch is timing. Save them until after the final heist, because that is when you actually have the capital to invest. Most players burn them early and leave millions on the table."
     },
     {
       "title": "A billion dollars in three days",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "Grand Theft Auto Five made around eight hundred million dollars in its first twenty four hours on sale. It crossed one billion in three days, faster than any entertainment product in history at the time, including every film ever released. Development reportedly cost somewhere near two hundred and sixty five million dollars. It has now sold well over two hundred million copies, which puts it among the best selling games ever made. And it launched in twenty thirteen. A game older than some of the people playing it is still charting every single month."
     },
     {
       "title": "The UFO on Mount Chiliad is real",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "At the top of Mount Chiliad there is a mural showing a UFO, a jetpack and an egg, with the words come back when your story is complete. Players spent years arguing about it. Here is what is actually confirmed. Reach one hundred percent completion, then climb Mount Chiliad between three and four in the morning in rainy weather, and a UFO appears above the peak. It is real, it is in the game files, and Rockstar has never explained it. There are two more. One above Fort Zancudo and one sitting on the seabed off Paleto Bay."
     },
     {
       "title": "The cheat code warning nobody gives you",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "You do not need a controller combination to use cheats in GTA Five. Open your in game phone and dial them like real phone numbers. There are codes for weapons, invincibility, fast running, and spawning vehicles out of thin air. But here is what nobody warns you about. The moment you enter any cheat, achievements and trophies are disabled for that session, and the game keeps autosaving anyway. So if you are chasing one hundred percent completion, make a manual save first. Plenty of players have locked themselves out of trophies they were two missions away from."
     },
     {
       "title": "A huge chunk of the map is underwater",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "Most players never go underwater in GTA Five, and they are missing an enormous part of the map. Down there you will find a sunken cargo plane, shipwrecks, a crashed UFO, and thirty nuclear waste containers scattered across the ocean floor. Collect all thirty using the submarine and you unlock a serious cash reward. Rockstar modelled a full seabed with trenches, kelp forests and sharks that will absolutely kill you. You can spend hours down there and never surface. Almost nobody ever does."
     },
     {
       "title": "The random events you only get once",
-      "tags": ["gta5", "gtav", "gaming", "shorts"],
+      "tags": [
+        "gta5",
+        "gtav",
+        "gaming",
+        "shorts"
+      ],
       "text": "GTA Five has dozens of random events that trigger exactly once, and if you drive past them they are gone forever. A woman being bundled into a van. A cyclist knocked off his bike who will pay you back later if you help him. A hitchhiker who turns out to be a tech billionaire and wires you money weeks later if you actually drive her where she is going. Rob the wrong person and the game remembers. Help the right one and it pays. Most players floor it past all of them without ever knowing what they skipped."
     }
   ]

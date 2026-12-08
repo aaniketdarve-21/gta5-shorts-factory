@@ -11,15 +11,14 @@ Runs entirely on GitHub Actions. No human needed.
   6. upload to YouTube, crediting the footage creator as CC BY requires
 """
 
-import asyncio
 import json
 import os
 import random
+import re
 import subprocess
 import urllib.request
 from pathlib import Path
 
-import edge_tts
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -110,33 +109,111 @@ def pick_script():
         return seed
 
 
-async def _speak(text, voice, rate, out_path):
-    words = []
-    comm = edge_tts.Communicate(text, voice, rate=rate)
-    with open(out_path, "wb") as fh:
-        async for chunk in comm.stream():
-            if chunk["type"] == "audio":
-                fh.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                words.append({
-                    "word": chunk["text"],
-                    "start": chunk["offset"] / 10000000.0,
-                    "end": (chunk["offset"] + chunk["duration"]) / 10000000.0,
-                })
-    return words
+_PIPER = {}
+
+
+def piper_setup():
+    """Locate the piper CLI and work out this version's flag spellings."""
+    if _PIPER:
+        return _PIPER
+    for base in (["piper"], ["python3", "-m", "piper"]):
+        try:
+            res = subprocess.run(base + ["--help"], capture_output=True,
+                                 text=True, timeout=180)
+        except Exception:
+            continue
+        help_text = (res.stdout or "") + (res.stderr or "")
+        if "--model" not in help_text:
+            continue
+        _PIPER["cmd"] = base
+        _PIPER["out"] = "--output-file" if "--output-file" in help_text else "--output_file"
+        _PIPER["scale"] = "--length-scale" if "--length-scale" in help_text else "--length_scale"
+        print("piper: {} ({})".format(" ".join(base), _PIPER["out"]), flush=True)
+        return _PIPER
+    raise RuntimeError("piper CLI not found on PATH")
+
+
+def ensure_voice_model():
+    v = CFG["voice"]
+    model = WORK / "voice.onnx"
+    conf = WORK / "voice.onnx.json"
+    if model.exists() and conf.exists():
+        return model
+    candidates = [(v["model_url"], v["config_url"])]
+    if v.get("fallback_model_url"):
+        candidates.append((v["fallback_model_url"], v["fallback_config_url"]))
+    for model_url, config_url in candidates:
+        try:
+            print("fetching voice " + model_url.rsplit("/", 1)[-1], flush=True)
+            urllib.request.urlretrieve(model_url, model)
+            urllib.request.urlretrieve(config_url, conf)
+            print("voice model {:.1f} MB".format(model.stat().st_size / 1e6), flush=True)
+            return model
+        except Exception as exc:
+            print("voice download failed: {}".format(exc), flush=True)
+    raise RuntimeError("could not download a piper voice")
+
+
+def piper_say(text, model, out_wav, scale):
+    p = piper_setup()
+    cmd = p["cmd"] + ["--model", str(model), p["scale"], str(scale),
+                      p["out"], str(out_wav)]
+    proc = subprocess.run(cmd, input=text, text=True, capture_output=True, timeout=600)
+    tail = (proc.stderr or "")[-400:]
+    if proc.returncode != 0:
+        raise RuntimeError("piper exited {}: {}".format(proc.returncode, tail))
+    if not out_wav.exists() or out_wav.stat().st_size < 2000:
+        raise RuntimeError("piper wrote no audio: {}".format(tail))
 
 
 def voiceover(text, out_path):
+    """Speak the script locally with piper.
+
+    Piper gives no word timings, so each sentence is synthesised on its own
+    and words are spread across that sentence's measured length. Drift is
+    bounded inside a sentence instead of accumulating over the whole script.
+    """
+    model = ensure_voice_model()
     cfg = CFG["voice"]
-    for voice in (cfg.get("name", "en-US-AndrewNeural"), "en-US-GuyNeural"):
-        try:
-            words = asyncio.run(_speak(text, voice, cfg.get("rate", "+0%"), out_path))
-            if words:
-                print("voiceover ok with {} ({} words)".format(voice, len(words)), flush=True)
-                return words
-        except Exception as exc:
-            print("voice {} failed: {}".format(voice, exc), flush=True)
-    raise RuntimeError("every TTS voice failed")
+    scale = float(cfg.get("length_scale", 1.0))
+    gap = float(cfg.get("sentence_gap", 0.15))
+
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    if not sentences:
+        raise RuntimeError("script had no sentences")
+
+    pieces = []
+    words = []
+    clock = 0.0
+
+    for idx, sentence in enumerate(sentences):
+        raw = WORK / "say{:02d}.wav".format(idx)
+        piper_say(sentence, model, raw, scale)
+        speech = duration_of(raw)
+
+        padded = WORK / "pad{:02d}.wav".format(idx)
+        sh("ffmpeg", "-y", "-i", raw, "-af", "apad=pad_dur={:.3f}".format(gap), padded)
+        pieces.append(padded)
+
+        tokens = sentence.split()
+        weights = [len(t) + 1 for t in tokens]
+        total = float(sum(weights)) or 1.0
+        cursor = clock
+        for token, weight in zip(tokens, weights):
+            span = speech * weight / total
+            words.append({"word": token, "start": cursor, "end": cursor + span})
+            cursor += span
+        clock += speech + gap
+
+    listing = WORK / "voice_parts.txt"
+    listing.write_text("".join("file '{}'\n".format(x.name) for x in pieces),
+                       encoding="utf-8")
+    sh("ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", listing,
+       "-c:a", "libmp3lame", "-b:a", "192k", out_path)
+
+    print("voiceover: {} sentences, {} words, {:.1f}s".format(
+        len(sentences), len(words), clock), flush=True)
+    return words
 
 
 def ass_time(t):

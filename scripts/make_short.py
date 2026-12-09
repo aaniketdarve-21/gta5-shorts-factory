@@ -461,6 +461,9 @@ def main():
 
     video_id = upload(Path("short.mp4"), script, footage)
     remember(script["title"])
+    (WORK / "published.txt").write_text(
+        "https://youtu.be/" + video_id + "\n" + script["title"] + "\n",
+        encoding="utf-8")
     print("")
     print("PUBLISHED as " + CFG.get("privacy", "private"))
     print("https://youtu.be/" + video_id)

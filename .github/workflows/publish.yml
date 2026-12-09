@@ -37,6 +37,15 @@ jobs:
     outputs:
       go: ${{ steps.check.outputs.go }}
     steps:
+      - name: Acknowledge the comment
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST \
+            "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=rocket --silent || true
+
       - name: Check for a recent successful publish
         id: check
         env:
@@ -110,6 +119,22 @@ jobs:
             git pull --rebase --autostash origin main
             git push origin HEAD:main
           fi
+
+      - name: Report back on the issue
+        if: always() && github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f work/published.txt ]; then
+            url=$(sed -n 1p work/published.txt)
+            title=$(sed -n 2p work/published.txt)
+            body="Published: $url"$'\n\n'"**$title**"
+          else
+            body="That run did not publish. [See the log]($RUN_URL)."
+          fi
+          gh issue comment "$ISSUE" --repo "${{ github.repository }}" --body "$body"
 
       - name: Keep the rendered file for download
         if: always()

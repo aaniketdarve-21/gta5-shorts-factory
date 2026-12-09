@@ -5,7 +5,7 @@ Runs entirely on GitHub Actions. No human needed.
 
   1. pull gameplay footage from this repo's GitHub Release
   2. choose a script (Claude API when ANTHROPIC_API_KEY is set, else the bank in config.json)
-  3. speak it with edge-tts, keeping per-word timings
+  3. speak it with Piper, keeping per-word timings
   4. cut several random gameplay segments to the voiceover length (jump cuts)
   5. render 1080x1920 with a blurred fill and burned-in captions
   6. upload to YouTube, crediting the footage creator as CC BY requires
@@ -16,6 +16,7 @@ import os
 import random
 import re
 import subprocess
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -28,6 +29,58 @@ ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "work"
 REPO = os.environ.get("GITHUB_REPOSITORY", "aaniketdarve-21/gta5-shorts-factory")
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+STATE = ROOT / "state.json"
+VENDOR = ROOT / "vendor"
+sys.path.insert(0, str(VENDOR))
+
+
+def load_state():
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    except Exception:
+        return {"recent_titles": []}
+
+
+def remember(title):
+    """Record a published seed so the next runs pick a different one."""
+    state = load_state()
+    recent = [t for t in state.get("recent_titles", []) if t != title]
+    recent.append(title)
+    keep = max(1, len(CFG["scripts"]) - 1)
+    state["recent_titles"] = recent[-keep:]
+    STATE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    print("state: " + str(len(state["recent_titles"])) + " recent seeds recorded", flush=True)
+
+
+def hook_guidance(count=3):
+    """A few of the 21 hook formulas, to steer the opening line."""
+    try:
+        data = json.loads((VENDOR / "hooks.json").read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    picks = random.sample(data["hooks"], min(count, len(data["hooks"])))
+    lines = ["Rules for the opening line:"]
+    lines += ["- " + r for r in data.get("rules", [])]
+    lines.append("")
+    lines.append("Use whichever of these hook shapes fits the fact best:")
+    for h in picks:
+        lines.append("- " + h["name"] + ": " + h["shape"])
+        lines.append("  example: " + h["example"])
+    return "\n".join(lines) + "\n\n"
+
+
+def rate_hook(text):
+    """Score the first sentence with the vendored hook scorer."""
+    try:
+        import hookscore
+    except Exception:
+        return None
+    first = re.split(r"(?<=[.!?])\s+", text.strip())[0]
+    try:
+        _parts, verdict, name, _hits = hookscore.score(first)
+    except Exception:
+        return None
+    return {"verdict": verdict, "band": hookscore.band(verdict), "formula": name, "line": first}
 
 
 def sh(*cmd):
@@ -58,6 +111,7 @@ def fetch_footage(entry):
 
 def generate_script(api_key, seed):
     prompt = (
+        hook_guidance() +
         "Write a voiceover script for a YouTube Short about Grand Theft Auto 5.\n"
         "Rules:\n"
         "- 80 to 100 words, meant to be read aloud in about 35 seconds\n"
@@ -94,19 +148,52 @@ def generate_script(api_key, seed):
     return out
 
 
+def pick_seed():
+    """Choose a bank entry that has not been used recently."""
+    recent = load_state().get("recent_titles", [])
+    fresh = [s for s in CFG["scripts"] if s["title"] not in recent]
+    if not fresh:
+        print("every seed used recently - starting the rotation over", flush=True)
+        fresh = CFG["scripts"]
+    print("{} of {} seeds unused".format(len(fresh), len(CFG["scripts"])), flush=True)
+    return random.choice(fresh)
+
+
 def pick_script():
-    seed = random.choice(CFG["scripts"])
+    seed = pick_seed()
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not key:
         print("no ANTHROPIC_API_KEY set - using the script bank", flush=True)
+        rating = rate_hook(seed["text"])
+        if rating:
+            print("hook: {} ({}) via {}".format(
+                rating["verdict"], rating["band"], rating["formula"]), flush=True)
         return seed
-    try:
-        fresh = generate_script(key, seed)
-        print("script written by Claude", flush=True)
-        return fresh
-    except Exception as exc:
-        print("Claude generation failed ({}) - using the bank".format(exc), flush=True)
+
+    best = None
+    for attempt in (1, 2):
+        try:
+            cand = generate_script(key, seed)
+        except Exception as exc:
+            print("Claude generation failed ({})".format(exc), flush=True)
+            break
+        rating = rate_hook(cand["text"])
+        if rating:
+            print("attempt {} hook: {} ({}) via {}".format(
+                attempt, rating["verdict"], rating["band"], rating["formula"]), flush=True)
+            cand["_hook"] = rating["verdict"]
+        if best is None or cand.get("_hook", 0) > best.get("_hook", 0):
+            best = cand
+        if not rating or rating["band"] != "WEAK":
+            break
+        print("weak hook - regenerating once", flush=True)
+
+    if best is None:
+        print("falling back to the bank", flush=True)
         return seed
+    best.pop("_hook", None)
+    print("script written by Claude", flush=True)
+    return best
 
 
 _PIPER = {}
@@ -373,6 +460,7 @@ def main():
     print("rendered {:.1f}s".format(duration_of("short.mp4")), flush=True)
 
     video_id = upload(Path("short.mp4"), script, footage)
+    remember(script["title"])
     print("")
     print("PUBLISHED as " + CFG.get("privacy", "private"))
     print("https://youtu.be/" + video_id)

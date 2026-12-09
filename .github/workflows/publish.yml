@@ -28,7 +28,10 @@ jobs:
     # Decide whether this run should publish. A human dispatch or a /short
     # comment always publishes. A scheduled run - from GitHub's cron or from
     # the backstop - publishes only if nothing succeeded in the last 5 hours.
-    if: github.event_name != 'issue_comment' || contains(github.event.comment.body, '/short')
+    if: >
+      github.event_name != 'issue_comment' ||
+      (contains(github.event.comment.body, '/short') &&
+       github.event.comment.user.login == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -71,6 +74,8 @@ jobs:
     if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -92,6 +97,19 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python scripts/make_short.py
+
+      - name: Record which seed was used
+        if: success()
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "Record the published seed"
+            git pull --rebase --autostash origin main
+            git push origin HEAD:main
+          fi
 
       - name: Keep the rendered file for download
         if: always()

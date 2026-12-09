@@ -3,20 +3,72 @@ name: Publish Short
 on:
   schedule:
     # 12:34 IST and 19:34 IST. GitHub's scheduler is not minute-precise;
-    # delays of 10-30 minutes at busy times are normal, not a fault.
+    # delays of 10-30 minutes at busy times are normal, not a fault. It also
+    # drops schedule events entirely under load, which is why an external
+    # backstop dispatches this workflow ~40 minutes after each slot. The gate
+    # job below stops the backstop from double-posting when GitHub did fire.
     - cron: "4 7 * * *"
     - cron: "4 14 * * *"
   workflow_dispatch:
+    inputs:
+      scheduled:
+        description: "true when fired by the external backstop, so the gate applies"
+        required: false
+        default: "false"
   issue_comment:
     types: [created]
 
 permissions:
   contents: read
   issues: write
+  actions: read
 
 jobs:
-  publish:
+  gate:
+    # Decide whether this run should publish. A human dispatch or a /short
+    # comment always publishes. A scheduled run - from GitHub's cron or from
+    # the backstop - publishes only if nothing succeeded in the last 5 hours.
     if: github.event_name != 'issue_comment' || contains(github.event.comment.body, '/short')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - name: Check for a recent successful publish
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          FROM_BACKSTOP: ${{ github.event.inputs.scheduled }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "schedule" ] && [ "$FROM_BACKSTOP" != "true" ]; then
+            echo "manual trigger - publishing"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          window=18000
+          now=$(date +%s)
+          newest=""
+          for ts in $(gh api \
+                "repos/$REPO/actions/workflows/publish.yml/runs?status=success&per_page=30" \
+                --jq '.workflow_runs[] | select(.id != '"$RUN_ID"') | .created_at'); do
+            age=$(( now - $(date -d "$ts" +%s) ))
+            if [ "$age" -lt "$window" ]; then newest="$ts ($((age/60)) min ago)"; break; fi
+          done
+          if [ -n "$newest" ]; then
+            echo "a Short already published at $newest - skipping this slot"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "nothing published in the last 5 hours - publishing"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

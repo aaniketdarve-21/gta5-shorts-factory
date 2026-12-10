@@ -1,5 +1,5 @@
 {
-  "enabled": true,
+  "enabled": false,
   "privacy": "public",
   "model": "claude-haiku-5-5",
   "video": {
@@ -111,7 +111,7 @@
     }
   ],
   "dev": {
-    "enabled": true,
+    "enabled": false,
     "category_id": "28",
     "target_seconds": 20,
     "tags": [

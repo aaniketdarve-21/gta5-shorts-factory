@@ -88,7 +88,7 @@ def write_script(api_key, subject, facts):
     )
     body = json.dumps({
         "model": CFG.get("model", "claude-haiku-5-5"),
-        "max_tokens": 900,
+        "max_tokens": 3000,
         "system": "You reply with a single JSON object and nothing else. "
                   "No preamble, no markdown fences, no commentary.",
         "messages": [{"role": "user", "content": prompt}],

@@ -91,10 +91,7 @@ def write_script(api_key, subject, facts):
         "max_tokens": 900,
         "system": "You reply with a single JSON object and nothing else. "
                   "No preamble, no markdown fences, no commentary.",
-        "messages": [
-            {"role": "user", "content": prompt},
-            {"role": "assistant", "content": "{"},
-        ],
+        "messages": [{"role": "user", "content": prompt}],
     }).encode("utf-8")
     import urllib.error
     import urllib.request
@@ -111,8 +108,6 @@ def write_script(api_key, subject, facts):
 
     text = "".join(c.get("text", "") for c in out.get("content", [])
                    if c.get("type") == "text")
-    if text.strip() and not text.lstrip().startswith("{"):
-        text = "{" + text          # assistant prefill was "{"
     if not text.strip():
         raise RuntimeError("empty reply; stop_reason={} content_types={}".format(
             out.get("stop_reason"), [c.get("type") for c in out.get("content", [])]))
@@ -133,11 +128,17 @@ def write_script(api_key, subject, facts):
 
 
 def fallback(subject):
+    """Pick a bank entry that has not run recently.
+
+    Keyed on the same list remember() writes to, so bank titles and repo
+    names share one history and the rotation actually advances.
+    """
     bank = DEV["scripts"]
     recent = set(load_state().get("recent", []))
     for s in bank:
         if s["title"] not in recent:
             return dict(s)
+    print("whole dev bank used recently - starting over", flush=True)
     return dict(bank[0])
 
 
@@ -252,7 +253,9 @@ def main():
     print("built {:.1f}s video".format(length), flush=True)
 
     vid = upload(out, script, facts)
-    remember(subject["name"] if subject else script["title"])
+    remember(script["title"])
+    if subject:
+        remember(subject["name"])
     (WORK / "published.txt").write_text(
         "https://youtu.be/" + vid + "\n" + script["title"] + "\n", encoding="utf-8")
     print("https://youtu.be/" + vid, flush=True)

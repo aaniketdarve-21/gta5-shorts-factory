@@ -298,6 +298,13 @@ def main():
     length = build(script, facts, out)
     print("built {:.1f}s video".format(length), flush=True)
 
+    if os.environ.get("DRY_RUN", "").strip().lower() in ("1", "true", "yes"):
+        print("DRY_RUN set - built but not uploaded", flush=True)
+        print("title:    " + script["title"], flush=True)
+        print("headline: " + script["headline"], flush=True)
+        print("script:   " + script["text"], flush=True)
+        return
+
     vid = upload(out, script, facts)
     remember(script["title"])
     if subject:

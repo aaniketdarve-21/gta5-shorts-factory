@@ -440,7 +440,6 @@ def upload(video_path, script, footage):
         title = title + " #Shorts"
     tags = script.get("tags", [])
     description = (
-        script["text"] + "\n\n"
         "Gameplay footage by " + footage["credit"] + "\n"
         + footage["source_url"] + "\n"
         "Used under the Creative Commons Attribution licence (CC BY).\n\n"

@@ -232,8 +232,7 @@ def upload(video_path, script, facts):
         srcs.append("{} - {:,} stars - {}".format(r["name"], r["stars"], r["url"]))
 
     description = (
-        script["text"] + "\n\n"
-        + DEV["channel_line"] + "\n\n"
+        DEV["channel_line"] + "\n\n"
         + "\n".join(srcs) + "\n\n"
         + " ".join("#" + t for t in tags)
     )

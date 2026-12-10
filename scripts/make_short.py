@@ -224,6 +224,10 @@ def pick_script():
         print("falling back to the bank", flush=True)
         return seed
     best.pop("_hook", None)
+    # Dedup is keyed on the bank seed, not the title Claude invents. Storing
+    # the generated title left the seed looking unused, so the same seed came
+    # round again and again as near-identical videos.
+    best["_seed"] = seed["title"]
     print("script written by Claude", flush=True)
     return best
 
@@ -492,12 +496,13 @@ def main():
 
     if os.environ.get("DRY_RUN", "").strip().lower() in ("1", "true", "yes"):
         print("DRY_RUN set - built but not uploaded", flush=True)
+        print("seed:   " + script.get("_seed", script["title"]), flush=True)
         print("title:  " + script["title"], flush=True)
         print("script: " + script["text"], flush=True)
         return
 
     video_id = upload(Path("short.mp4"), script, footage)
-    remember(script["title"])
+    remember(script.get("_seed", script["title"]))
     (WORK / "published.txt").write_text(
         "https://youtu.be/" + video_id + "\n" + script["title"] + "\n",
         encoding="utf-8")

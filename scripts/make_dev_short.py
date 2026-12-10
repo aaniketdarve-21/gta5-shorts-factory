@@ -52,7 +52,12 @@ def pick_subject(facts):
 
 def write_script(api_key, subject, facts, snippet=None):
     """Ask Claude for a lesson, grounded only in the fetched facts."""
-    others = [r for r in facts.get("repos", []) if r["name"] != subject["name"]][:3]
+    # Exclude repos already covered: the prompt lets the model pick a subject
+    # from ALSO TRENDING, so offering a covered repo here let it write a second
+    # video about it while remember() recorded the uncovered one.
+    seen = set(load_state().get("recent", []))
+    others = [r for r in facts.get("repos", [])
+              if r["name"] != subject["name"] and r["name"] not in seen][:3]
     context = ["FACTS, fetched from the GitHub API at " + facts["fetched_at"] + ":",
                "MAIN SUBJECT:",
                "- {} ({} stars, created {}, language {})".format(

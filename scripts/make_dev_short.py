@@ -89,20 +89,43 @@ def write_script(api_key, subject, facts):
     body = json.dumps({
         "model": CFG.get("model", "claude-haiku-5-5"),
         "max_tokens": 900,
-        "messages": [{"role": "user", "content": prompt}],
+        "system": "You reply with a single JSON object and nothing else. "
+                  "No preamble, no markdown fences, no commentary.",
+        "messages": [
+            {"role": "user", "content": prompt},
+            {"role": "assistant", "content": "{"},
+        ],
     }).encode("utf-8")
+    import urllib.error
     import urllib.request
     req = urllib.request.Request(
         "https://api.anthropic.com/v1/messages", data=body,
         headers={"content-type": "application/json", "x-api-key": api_key,
                  "anthropic-version": "2023-06-01"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        out = json.loads(r.read().decode("utf-8"))
-    text = "".join(p.get("text", "") for p in out.get("content", []))
-    m = re.search(r"\{.*\}", text, re.S)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            out = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError("API {}: {}".format(exc.code, detail))
+
+    text = "".join(c.get("text", "") for c in out.get("content", [])
+                   if c.get("type") == "text")
+    if text.strip() and not text.lstrip().startswith("{"):
+        text = "{" + text          # assistant prefill was "{"
+    if not text.strip():
+        raise RuntimeError("empty reply; stop_reason={} content_types={}".format(
+            out.get("stop_reason"), [c.get("type") for c in out.get("content", [])]))
+
+    # strip markdown fences if the model used them
+    body_text = re.sub(r"^\s*```(?:json)?|```\s*$", "", text.strip(), flags=re.M)
+    m = re.search(r"\{.*\}", body_text, re.S)
     if not m:
-        raise RuntimeError("no JSON in model reply")
-    data = json.loads(m.group(0))
+        raise RuntimeError("no JSON in reply, first 200 chars: " + text.strip()[:200])
+    try:
+        data = json.loads(m.group(0))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("bad JSON ({}): {}".format(exc, m.group(0)[:200]))
     for k in ("title", "headline", "text"):
         if not str(data.get(k, "")).strip():
             raise RuntimeError("model omitted " + k)

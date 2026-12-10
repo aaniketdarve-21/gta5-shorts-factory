@@ -17,6 +17,7 @@ import random
 import re
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -136,7 +137,12 @@ def generate_script(api_key, seed):
     )
     body = json.dumps({
         "model": CFG.get("model", "claude-haiku-5-5"),
-        "max_tokens": 800,
+        # Room for a thinking block AND the JSON. At 800 the whole budget
+        # went on reasoning, the reply carried no text block at all, and the
+        # old payload["content"][0]["text"] raised KeyError: 'text' every run.
+        "max_tokens": 3000,
+        "system": "You reply with a single JSON object and nothing else. "
+                  "No preamble, no markdown fences, no commentary.",
         "messages": [{"role": "user", "content": prompt}],
     }).encode("utf-8")
     req = urllib.request.Request(
@@ -148,9 +154,21 @@ def generate_script(api_key, seed):
             "anthropic-version": "2023-06-01",
         },
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
-    raw = payload["content"][0]["text"].strip()
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError("API {}: {}".format(exc.code, detail))
+
+    # Join every text block rather than indexing content[0]: the reply can
+    # lead with a thinking block, which has no "text" key.
+    raw = "".join(c.get("text", "") for c in payload.get("content", [])
+                  if c.get("type") == "text").strip()
+    if not raw:
+        raise RuntimeError("empty reply; stop_reason={} content_types={}".format(
+            payload.get("stop_reason"),
+            [c.get("type") for c in payload.get("content", [])]))
     if raw.startswith("```"):
         raw = raw.split("```")[1]
         if raw.startswith("json"):
@@ -188,7 +206,8 @@ def pick_script():
         try:
             cand = generate_script(key, seed)
         except Exception as exc:
-            print("Claude generation failed ({})".format(exc), flush=True)
+            print("Claude generation failed ({}: {})".format(
+                type(exc).__name__, exc), flush=True)
             break
         rating = rate_hook(cand["text"])
         if rating:

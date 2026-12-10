@@ -156,3 +156,96 @@ if __name__ == "__main__":
     n = render("Rust just took over GitHub this month", rows,
                "/home/claude/devgen/frames", 12, stars=stars)
     print("rendered", n, "frames")
+
+
+# --- teaching layout -------------------------------------------------------
+# Shows the repo's own command typing out, so the viewer sees exactly what to
+# run rather than being told a tool exists.
+
+KEYWORDS = ("npm", "npx", "pip", "cargo", "go", "brew", "curl", "uv", "git",
+            "docker", "install", "add", "run", "build", "create")
+
+
+def _colour_for(token, first):
+    t = token.strip("`$")
+    if first and t in KEYWORDS:
+        return GREEN
+    if t.startswith("-"):
+        return AMBER
+    if t in KEYWORDS:
+        return BLUE
+    return WHITE
+
+
+def render_code(headline, subtitle, lines, outdir, seconds=20, footer=""):
+    """Headline, then the real command typed out line by line."""
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    f_head = font(SANSB, 72)
+    f_sub = font(SANSB, 34)
+    f_code = font(MONOB, 34)
+    f_small = font(MONO, 25)
+
+    total = seconds * FPS
+    PAD = 40
+    x0, x1 = 60 + PAD, W - 60 - PAD
+    inner = x1 - x0
+
+    shown_lines = [clamp_mono(l, 46) for l in lines[:7]]
+    chars = sum(len(l) for l in shown_lines) or 1
+    type_frames = int(total * 0.55)
+
+    base = Image.new("RGB", (W, H), BG)
+    bd = ImageDraw.Draw(base)
+    for y in range(0, H, 4):
+        a = int(6 * (1 - y / H))
+        bd.line([(0, y), (W, y)], fill=(BG[0] + a, BG[1] + a, BG[2] + a))
+
+    y = 150
+    for ln in wrap(bd, headline, f_head, W - 140)[:3]:
+        bd.text((70, y), ln, font=f_head, fill=WHITE)
+        y += 86
+    if subtitle:
+        for ln in wrap(bd, subtitle, f_sub, W - 150)[:2]:
+            bd.text((70, y + 14), ln, font=f_sub, fill=MUTED)
+            y += 46
+
+    panel_top = y + 60
+    panel_h = 120 + len(shown_lines) * 62
+    bd.rounded_rectangle([60, panel_top, W - 60, panel_top + panel_h],
+                         radius=22, fill=PANEL, outline=BORDER, width=2)
+    for i, c in enumerate([(255, 95, 86), (255, 189, 46), (39, 201, 63)]):
+        bd.ellipse([98 + i * 34, panel_top + 30, 118 + i * 34, panel_top + 50], fill=c)
+    bd.line([60, panel_top + 76, W - 60, panel_top + 76], fill=BORDER, width=2)
+
+    for n in range(total):
+        img = base.copy()
+        d = ImageDraw.Draw(img)
+        shown = int(chars * min(1.0, n / type_frames)) if type_frames else chars
+        used, yy = 0, panel_top + 104
+
+        for raw in shown_lines:
+            take = max(0, min(len(raw), shown - used))
+            used += len(raw)
+            if take <= 0:
+                yy += 62
+                continue
+            vis = raw[:take]
+            cx = x0
+            for i, tok in enumerate(vis.split(" ")):
+                if tok:
+                    d.text((cx, yy), tok, font=f_code, fill=_colour_for(tok, i == 0))
+                cx += d.textlength(tok + " ", font=f_code)
+            if take < len(raw) and (n // 4) % 2 == 0:
+                d.rectangle([cx, yy + 4, cx + 15, yy + 36], fill=GREEN)
+            yy += 62
+
+        if footer:
+            d.text((70, H - 150), footer, font=f_small, fill=MUTED)
+        img.save(outdir / "f{:05d}.png".format(n))
+    return total
+
+
+def clamp_mono(text, cols):
+    text = text.replace("\t", "  ").rstrip()
+    return text if len(text) <= cols else text[:cols - 1] + "…"

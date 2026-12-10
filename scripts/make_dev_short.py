@@ -50,8 +50,8 @@ def pick_subject(facts):
     return facts["repos"][0] if facts.get("repos") else None
 
 
-def write_script(api_key, subject, facts):
-    """Ask Claude for a short script, grounded only in the fetched facts."""
+def write_script(api_key, subject, facts, snippet=None):
+    """Ask Claude for a lesson, grounded only in the fetched facts."""
     others = [r for r in facts.get("repos", []) if r["name"] != subject["name"]][:3]
     context = ["FACTS, fetched from the GitHub API at " + facts["fetched_at"] + ":",
                "MAIN SUBJECT:",
@@ -65,6 +65,10 @@ def write_script(api_key, subject, facts):
             context.append("- {} ({} stars): {}".format(o["name"], o["stars"], o["desc"][:110]))
     for rel in facts.get("releases", [])[:3]:
         context.append("- {} current release {} ({})".format(rel["repo"], rel["tag"], rel["published"]))
+    if snippet and snippet.get("lines"):
+        context.append("THE REAL COMMAND, copied verbatim from this repo README:")
+        for line in snippet["lines"]:
+            context.append("    " + line)
 
     prompt = (
         "\n".join(context) + "\n\n"
@@ -91,8 +95,13 @@ def write_script(api_key, subject, facts):
         "  tradeoff, or the rule of thumb. Not a description of the project.\n"
         "- end on an open loop that makes them want the longer video. Do not\n"
         "  answer the question you raise. No sign-off, no 'subscribe'.\n"
-        "- no emojis, no markdown, no stage directions\n\n"
-        "Return JSON only: {\"title\": str, \"headline\": str, \"text\": str}\n"
+        "- no emojis, no markdown, no stage directions\n"
+        "- NEVER invent a command, a flag or an API. If a real command is\n"
+        "  given above, speak only that one and nothing else. If none is\n"
+        "  given, teach the idea without pretending to know the syntax.\n\n"
+        "Return JSON only: {\"title\": str, \"headline\": str,\n"
+        "\"subtitle\": str, \"text\": str}\n"
+        "subtitle: the repo name and its star count, under 50 chars.\n"
         "title: under 70 chars, no clickbait punctuation.\n"
         "headline: 3 to 6 words, shown large on screen. Sentence case. It names\n"
         "the lesson, not the repo.\n"
@@ -162,17 +171,27 @@ def build(script, facts, out_path):
     length = ms.duration_of(voice)
     seconds = max(8, min(30, int(round(length + 1.2))))
 
-    rows, stars = [], {}
-    for r in facts.get("repos", [])[:4]:
-        rows.append((r["name"], r["desc"]))
-        stars[r["name"]] = "{:,}".format(r["stars"])
-    if not rows:
-        rows = [("github.com/trending", "no data this run")]
-
     frames = WORK / "devframes"
     if frames.exists():
         subprocess.run(["rm", "-rf", str(frames)], check=False)
-    render_dev.render(script["headline"], rows, frames, seconds, stars=stars)
+
+    snippet = script.get("_snippet")
+    if snippet and snippet.get("lines"):
+        render_dev.render_code(
+            script["headline"], script.get("subtitle", ""),
+            snippet["lines"], frames, seconds,
+            footer=script.get("_source_url", ""))
+        print("teaching layout: {} lines of real README code".format(
+            len(snippet["lines"])), flush=True)
+    else:
+        rows, stars = [], {}
+        for r in facts.get("repos", [])[:4]:
+            rows.append((r["name"], r["desc"]))
+            stars[r["name"]] = "{:,}".format(r["stars"])
+        if not rows:
+            rows = [("github.com/trending", "no data this run")]
+        render_dev.render(script["headline"], rows, frames, seconds, stars=stars)
+        print("list layout: no usable command for this subject", flush=True)
 
     captions = WORK / "dev.ass"
     ms.write_captions(words, captions)
@@ -244,11 +263,21 @@ def main():
         print("repo fetch problem: " + facts["repos_error"], flush=True)
 
     subject = pick_subject(facts)
+    snippet = None
+    if subject:
+        got = trends.readme_snippet(subject["name"])
+        if got.get("error"):
+            print("no README command for {}: {}".format(
+                subject["name"], got["error"]), flush=True)
+        else:
+            snippet = got
+            print("README command: {} lines ({})".format(
+                len(got["lines"]), got["lang"]), flush=True)
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     script = None
     if subject and key:
         try:
-            script = write_script(key, subject, facts)
+            script = write_script(key, subject, facts, snippet)
             print("script written by Claude about " + subject["name"], flush=True)
         except Exception as exc:
             print("generation failed ({}) - using the dev bank".format(exc), flush=True)
@@ -260,6 +289,10 @@ def main():
     if rating:
         print("hook: {} ({}) via {}".format(
             rating["verdict"], rating["band"], rating["formula"]), flush=True)
+
+    if snippet:
+        script["_snippet"] = snippet
+        script["_source_url"] = subject["url"].replace("https://", "")
 
     out = Path("dev_short.mp4")
     length = build(script, facts, out)

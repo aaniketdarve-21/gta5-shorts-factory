@@ -491,6 +491,12 @@ def main():
     render(Path("gameplay.mp4"), Path("voice.mp3"), Path("captions.ass"), Path("short.mp4"))
     print("rendered {:.1f}s".format(duration_of("short.mp4")), flush=True)
 
+    if os.environ.get("DRY_RUN", "").strip().lower() in ("1", "true", "yes"):
+        print("DRY_RUN set - built but not uploaded", flush=True)
+        print("title:  " + script["title"], flush=True)
+        print("script: " + script["text"], flush=True)
+        return
+
     video_id = upload(Path("short.mp4"), script, footage)
     remember(script["title"])
     (WORK / "published.txt").write_text(

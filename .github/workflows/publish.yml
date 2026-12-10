@@ -7,6 +7,10 @@ on:
         description: "true when fired by the external backstop, so the gate applies"
         required: false
         default: "false"
+      dry_run:
+        description: "build and show the script without uploading"
+        required: false
+        default: "false"
   issue_comment:
     types: [created]
 
@@ -100,6 +104,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: python scripts/make_short.py
 
       - name: Record which seed was used

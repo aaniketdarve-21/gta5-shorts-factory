@@ -1,0 +1,135 @@
+name: Publish Dev Short
+
+# The dev track. No footage: every frame is drawn, so there is nothing to
+# licence, nothing to record and nothing to attribute. Facts come from the
+# GitHub API in the same run, and the model is told to write only from them.
+
+on:
+  schedule:
+    - cron: "40 12 * * *"      # 18:10 IST
+  workflow_dispatch:
+    inputs:
+      scheduled:
+        description: "true when fired by the external backstop"
+        required: false
+        default: "false"
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  actions: read
+
+jobs:
+  gate:
+    if: >
+      github.event_name != 'issue_comment' ||
+      (contains(github.event.comment.body, '/dev') &&
+       github.event.comment.user.login == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - name: Acknowledge the comment
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST \
+            "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=rocket --silent || true
+
+      - name: Check for a recent dev publish
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          FROM_BACKSTOP: ${{ github.event.inputs.scheduled }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "schedule" ] && [ "$FROM_BACKSTOP" != "true" ]; then
+            echo "manual trigger - publishing"
+            echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          window=5400
+          now=$(date +%s)
+          hit=""
+          for ts in $(gh api \
+                "repos/$REPO/actions/workflows/publish-dev.yml/runs?status=success&per_page=30" \
+                --jq '.workflow_runs[] | select(.id != '"$RUN_ID"') | .created_at'); do
+            age=$(( now - $(date -d "$ts" +%s) ))
+            if [ "$age" -lt "$window" ]; then hit="$ts ($((age/60)) min ago)"; break; fi
+          done
+          if [ -n "$hit" ]; then
+            echo "a dev Short already went up at $hit - skipping"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "nothing in the last 90 minutes - publishing"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: Install Python packages
+        run: pip install --quiet piper-tts google-auth google-api-python-client pillow
+
+      - name: Build and publish the dev Short
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/make_dev_short.py
+
+      - name: Record the covered subject
+        if: success()
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain state_dev.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state_dev.json
+            git commit -m "Record the covered dev subject"
+            git pull --rebase --autostash origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Report back on the issue
+        if: always() && github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f work/published.txt ]; then
+            body="Published: $(sed -n 1p work/published.txt)"$'\n\n'"**$(sed -n 2p work/published.txt)**"
+          else
+            body="That dev run did not publish. [See the log]($RUN_URL)."
+          fi
+          gh issue comment "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --body "$body"
+
+      - name: Keep the rendered file
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-short
+          path: work/dev_short.mp4
+          if-no-files-found: ignore

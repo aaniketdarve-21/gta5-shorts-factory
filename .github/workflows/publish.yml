@@ -1,14 +1,6 @@
 name: Publish Short
 
 on:
-  schedule:
-    # Both slots sit in the 6-9pm IST evening window: 18:10 and 20:10 IST.
-    # GitHub's scheduler is not minute-precise, and it drops schedule events
-    # entirely under load, which is why an external backstop dispatches this
-    # workflow 40 minutes after each slot (18:50 and 20:50 IST). The gate job
-    # below stops the backstop from double-posting when GitHub did fire.
-    - cron: "40 12 * * *"
-    - cron: "40 14 * * *"
   workflow_dispatch:
     inputs:
       scheduled:

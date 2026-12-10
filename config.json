@@ -109,5 +109,31 @@
       ],
       "text": "You only get one shot at these, and almost nobody notices before they are gone. A woman being dragged into a van. A cyclist you knock off his bike who pays you back later if you help him up. A hitchhiker who turns out to be a tech billionaire and wires you money weeks later, but only if you actually drive her where she asked to go. Rob the wrong person and the game remembers. Help the right one and it pays you. Most players floor it past every single one."
     }
-  ]
+  ],
+  "dev": {
+    "enabled": true,
+    "category_id": "28",
+    "target_seconds": 20,
+    "tags": [
+      "ai",
+      "programming",
+      "developer",
+      "coding",
+      "tech",
+      "shorts"
+    ],
+    "channel_line": "Real tools, real numbers, pulled from the GitHub API the morning this went up.",
+    "scripts": [
+      {
+        "title": "The repo that got 16,000 stars in a month",
+        "headline": "16,000 stars in one month",
+        "text": "You missed this one. A pure Rust 3D modeling engine, 1.2 megabytes, built for AI agents rather than people, and it pulled sixteen thousand stars in under a month. Not a framework. Not a wrapper. An entire modeling engine smaller than most JavaScript bundles."
+      },
+      {
+        "title": "Everyone is rewriting things in Rust again",
+        "headline": "Rust is eating GitHub",
+        "text": "Rust just hit a record position in the TIOBE index, and GitHub agrees. Two of this month's fastest growing repos exist purely to help you rewrite your app in Rust piece by piece. The counter argument is also trending. Do not rewrite it in Rust. Profile it, and rewrite the five percent that is actually slow."
+      }
+    ]
+  }
 }
